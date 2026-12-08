@@ -26,6 +26,10 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 echo "::group::System packages"
+# Bring the image up to date first: a package it already ships is left alone by
+# `dnf install`, while a library dragged in from updates moves on, and the two can
+# stop matching (zstd 1.5.7 refused to run against libzstd 1.6.0).
+dnf upgrade -y -q --refresh
 dnf install -y -q --setopt=install_weak_deps=False \
     gcc libquadmath make perl which findutils diffutils file tar xz zstd \
     readline-devel libcurl-devel bzip2-devel xz-devel pcre2-devel zlib-devel \
