@@ -7,6 +7,8 @@ New:
   array (one row per peak, one column per isotope), like np_masses() and
   np_probs(), instead of decoding each one into Python tuples;
   IsoDistribution.isotope_numbers says how its columns split by element
+- Rust (crate 0.2.0): Envelope::confs_flat() and Envelope::isotope_numbers(),
+  the same block of configurations as one borrowed slice
 
 Fixed:
 - Python: IsoDistribution.copy(), normalized() and scaled() keep the

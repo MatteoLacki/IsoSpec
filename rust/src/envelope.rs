@@ -503,6 +503,37 @@ impl Envelope {
         self.isotope_numbers.is_some()
     }
 
+    /// Number of isotopes of each element, if the peaks carry configurations:
+    /// how a configuration's counts, and each row of
+    /// [`confs_flat`](Self::confs_flat), split by element (the molecule's
+    /// [`Iso::isotope_numbers`]).
+    pub fn isotope_numbers(&self) -> Option<&[i32]> {
+        self.isotope_numbers.as_deref()
+    }
+
+    /// All configurations as one flat slice borrowed from the envelope, if
+    /// kept: `self.len()` rows of `isotope_numbers().sum()` counts each, row
+    /// `i` the configuration of peak `i`. For handing to array libraries
+    /// whole; [`confs`](Self::confs) gives the same counts row by row.
+    ///
+    /// ```
+    /// use isospec::Iso;
+    /// let env = Iso::from_formula("H2O1")?.into_envelope().with_confs().total_prob(0.999)?;
+    /// let layout = env.isotope_numbers().unwrap();
+    /// assert_eq!(layout, &[2, 3]); // 1H 2H, 16O 17O 18O
+    /// let all_dim = layout.iter().sum::<i32>() as usize;
+    /// let flat = env.confs_flat().unwrap();
+    /// assert_eq!(flat.len(), env.len() * all_dim);
+    /// for (row, conf) in flat.chunks_exact(all_dim).zip(env.confs().unwrap()) {
+    ///     assert_eq!(row, conf.counts());
+    /// }
+    /// # Ok::<(), isospec::Error>(())
+    /// ```
+    pub fn confs_flat(&self) -> Option<&[i32]> {
+        self.isotope_numbers.as_ref()?;
+        Some(sys::envelope_confs(self.raw()))
+    }
+
     /// The configuration of peak `index`, if the envelope keeps them. Panics
     /// if `index >= self.len()`.
     ///

@@ -159,6 +159,41 @@ fn configurations_ride_along() {
     assert!(!plain.has_confs());
     assert!(plain.conf(0).is_none());
     assert!(plain.confs().is_none());
+    assert!(plain.confs_flat().is_none());
+    assert!(plain.isotope_numbers().is_none());
+}
+
+#[test]
+fn flat_configurations() {
+    let iso = iso("C25N1O8S1");
+    let mut env = iso.envelope().with_confs().total_prob(0.999).unwrap();
+    assert_eq!(env.isotope_numbers(), Some(iso.isotope_numbers()));
+    let all_dim = iso.all_dim();
+    let rows = |env: &Envelope| -> Vec<Vec<i32>> {
+        env.confs_flat()
+            .unwrap()
+            .chunks_exact(all_dim)
+            .map(<[i32]>::to_vec)
+            .collect()
+    };
+    let by_conf = |env: &Envelope| -> Vec<Vec<i32>> {
+        env.confs().unwrap().map(|c| c.counts().to_vec()).collect()
+    };
+    assert_eq!(env.confs_flat().unwrap().len(), env.len() * all_dim);
+    assert_eq!(rows(&env), by_conf(&env));
+    // Sorting moves the rows with their peaks.
+    env.sort_by_mass();
+    assert_eq!(rows(&env), by_conf(&env));
+    // A clone carries its own copy.
+    let copy = env.clone();
+    assert_eq!(copy.isotope_numbers(), env.isotope_numbers());
+    assert_eq!(rows(&copy), rows(&env));
+    // An empty envelope has no rows (and, as for has_confs, may report no
+    // layout: the C++ side keeps none for it).
+    let empty = iso.envelope().with_confs().total_prob(0.0).unwrap();
+    assert_eq!(empty.len(), 0);
+    assert_eq!(empty.isotope_numbers().is_some(), empty.has_confs());
+    assert!(empty.confs_flat().is_none_or(<[i32]>::is_empty));
 }
 
 #[test]
