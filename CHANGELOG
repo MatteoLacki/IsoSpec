@@ -2,6 +2,13 @@ This file lists *major* changes between releases, for a full list see git log.
 
 2.6.3
 ----------------------------------
+Changed (may break existing code):
+- Intel Macs (macOS x86_64) are no longer supported: no wheel is built for
+  them and no binding is tested on them (Homebrew no longer ships GCC for
+  Intel Macs). pip there falls back to building the sdist, with the
+  vectorized kernels running scalar under Apple clang. The R package is
+  unaffected: CRAN builds it for Intel Macs itself
+
 New:
 - Python: IsoDistribution.np_confs(), the configurations as a zero-copy NumPy
   array (one row per peak, one column per isotope), like np_masses() and

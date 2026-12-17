@@ -16,6 +16,8 @@ reached `&Iso` by deref coercion (`&Box<Iso>`, `&Arc<Iso>`) needs an explicit
   `IsoArg`), and `Iso::into_envelope()` returns an `OwnedEnvelopeBuilder`. An
   owned `Iso` is moved into the computation instead of copied, which saves
   0.5-0.7 us per call for a 30-residue peptide (4.6 to 3.9 us binned at 1 Da).
+- Intel Macs (`x86_64-apple-darwin`) are no longer tested in CI and not
+  supported; the crate may still build there.
 - `Envelope::confs_flat()`: all configurations as one borrowed `&[i32]`
   (a row of counts per peak), for array libraries; `Envelope::isotope_numbers()`
   gives the split of a row by element.

@@ -40,7 +40,7 @@ clang, MSVC 2022).
 |---|---|
 | Linux x86-64, gcc or clang with libstdc++ | SIMD; the best of SSE2, AVX, AVX2 and AVX-512 chosen at run time |
 | Linux aarch64 | SIMD (NEON) |
-| macOS (Apple clang) | scalar: libc++ has no `<experimental/simd>` |
+| macOS (Apple clang, Apple silicon; Intel Macs unsupported) | scalar: libc++ has no `<experimental/simd>` |
 | Windows (MSVC) | scalar: likewise |
 
 "Scalar" is the same algorithms without the vectorised inner loops: correct

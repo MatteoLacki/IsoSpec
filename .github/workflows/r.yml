@@ -75,6 +75,9 @@ jobs:
           status=0
           for f in *.cpp; do
             echo "$f"
+            # x86_64: CRAN still builds the R package for Intel Macs, even
+            # though nothing else here supports them any more, and its failing
+            # there would count against the package on CRAN.
             clang++ --target=x86_64-apple-macos11 -isysroot "$SDK" -nostdinc++ \
               -isystem "$SDK/usr/include/c++/v1" -std=gnu++20 -DNDEBUG \
               -I"$RINC" -I"$RCPP" -fsyntax-only "$f" || status=1

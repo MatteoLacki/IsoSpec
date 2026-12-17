@@ -20,12 +20,13 @@ jobs:
   test:
     # The platforms a `cargo add isospec` user builds on: libstdc++ with
     # runtime ISA dispatch on Linux (x86-64 and aarch64), Apple clang + libc++
-    # (arm64 and Intel) and MSVC (x86-64 and arm64) with scalar kernels.
+    # (arm64; Intel Macs are not supported since 2.6.3) and MSVC (x86-64 and
+    # arm64) with scalar kernels.
     name: cargo test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     # A hung step (a Homebrew download stalled for hours on the macOS
     # runners, 2026-12) must not run to GitHub's 6 h job limit: green runs

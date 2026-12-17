@@ -148,7 +148,8 @@ generator, dominated by its priority queue, likewise.
   CXXFLAGS=-fsanitize=... cargo +nightly test -Zbuild-std --target
   x86_64-unknown-linux-gnu --tests`), clean; coverage with `cargo llvm-cov`;
   `rust/fuzz` targets under ASan.
-- CI (`rust.yml`): debug and release tests on Linux x86-64 and aarch64, macOS,
+- CI (`rust.yml`): debug and release tests on Linux x86-64 and aarch64, macOS
+  (Apple silicon only: Intel Macs are not supported since 2.6.3),
   Windows; `cargo package` (which builds the packaged crate), `cargo publish
   --dry-run`; fmt, clippy, docs as docs.rs builds them, and the MSRV.
 - Publishing: the Release workflow (`build_wheels.yml`, job `upload_crates`)

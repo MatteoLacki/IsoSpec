@@ -31,8 +31,10 @@ jobs:
       # failure is specific to one OS or Python.
       fail-fast: false
       matrix:
-        # macos-15-intel is an Intel runner, macos-latest is Apple silicon
-        os: ${{ fromJSON(inputs.wheel-os || '["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest", "macos-15-intel", "macos-latest", "windows-11-arm"]') }}
+        # macos-latest is Apple silicon. Intel Macs are not supported since
+        # 2.6.3: Homebrew no longer ships GCC for them (Tier 3), so neither a
+        # wheel nor these jobs could get a compiler with <experimental/simd>.
+        os: ${{ fromJSON(inputs.wheel-os || '["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest", "macos-latest", "windows-11-arm"]') }}
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
         exclude:
         - os: windows-11-arm
@@ -102,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-15-intel, macos-latest, windows-11-arm]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest, windows-11-arm]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
