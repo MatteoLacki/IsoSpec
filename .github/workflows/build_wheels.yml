@@ -4,7 +4,7 @@ run-name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Release {0}', git
 # Pushing a v* tag builds the packages, runs every binding's full test suite
 # on them (the Tests, Rust and R workflows, called with from-package), and
 # only if all of it passes *publishes* (a draft GitHub release, then PyPI,
-# then the release made public). Anything else is a full rehearsal: every
+# then crates.io, then the release made public). Anything else is a full rehearsal: every
 # build and test of a real release, with the publishing jobs skipped. Run one with the Run workflow button,
 # `gh workflow run build_wheels.yml --ref <branch>`, or by pushing to
 # ci_wheels (`git push -f origin HEAD:ci_wheels`); by hand, the wheel build
@@ -14,7 +14,8 @@ run-name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Release {0}', git
 # never be replaced.
 #
 # The file keeps its old name, build_wheels.yml: PyPI's trusted publisher for
-# IsoSpecPy names this workflow file, and a renamed file could not upload.
+# IsoSpecPy, and crates.io's for isospec, name this workflow file, and a
+# renamed file could not upload.
 on:
   push:
     branches:
@@ -146,14 +147,28 @@ jobs:
           path: release-notes.md
 
   package_crate:
-    # The Rust sources as crates.io would receive them. Publishing the crate
-    # stays manual (cargo publish); the release only carries the .crate.
+    # The Rust sources as crates.io will receive them: upload_crates below
+    # publishes exactly this .crate, once every test has passed on it.
     name: Package Rust crate
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      toolchain: ${{ steps.toolchain.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+      # crates.io ignores the +<library version> metadata, so each release
+      # needs a crate version it has not seen. Checked here, before anything
+      # is published, rather than refused by upload_crates after PyPI.
+      # Tags only, as the VERSION check: a rehearsal of unreleased work may
+      # well run before the crate version is bumped.
+      - name: Check the crate version is new on crates.io
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python3 .github/scripts/check_crate_version.py
       - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # upload_crates packages the crate again, hours later: with the same
+      # cargo, in case a new stable came out in between.
+      - id: toolchain
+        run: echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
       # Builds the crate from the packaged tarball alone, so a .crate missing a
       # C++ source fails here.
       - run: cargo package
@@ -221,14 +236,16 @@ jobs:
   # Publishing, reversible steps first: a draft GitHub release (invisible,
   # deletable) carrying every source package, checked; then PyPI, which
   # cannot be undone (a filename that reaches it once can never be uploaded
-  # again); then the draft made public. A failure before PyPI leaves only a
-  # draft behind, which a rerun of the tag replaces.
+  # again); then crates.io, which cannot be undone either (a version can be
+  # yanked, never replaced); then the draft made public. A failure before
+  # PyPI leaves only a draft behind, which a rerun of the tag replaces; one
+  # after it is mended by rerunning the failed jobs.
 
   draft_release:
     # The GitHub release for the tag, as a draft: the source packages for all
     # three registries (the Python sdist, the Rust .crate, the CRAN tarball),
     # each built and checked above, and the version's CHANGELOG section as
-    # its text. CRAN and crates.io are then fed by hand from these files.
+    # its text. CRAN is then fed by hand from its tarball.
     needs: [build_wheels, build_sdist, package_crate, build_r, test_python_cpp, test_rust, test_r, test_r_cran_flavours]
     runs-on: ubuntu-latest
     permissions:
@@ -300,9 +317,75 @@ jobs:
         # with:
         #   repository-url: https://test.pypi.org/legacy/
 
+  upload_crates:
+    # The .crate that package_crate built and the Rust workflow tested on
+    # every platform. cargo publish cannot upload a given file, it packages
+    # the checkout again; cargo package is reproducible, so the job packages
+    # the tag again with the tested Cargo.lock and refuses to publish unless
+    # the bytes match. Authenticated by crates.io's trusted publishing: the
+    # job trades its GitHub OIDC token for a token valid ~30 min, so the
+    # repository stores no crates.io secret.
+    needs: [upload_pypi, package_crate]
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          rustup toolchain install "$TOOLCHAIN" --profile minimal && rustup default "$TOOLCHAIN"
+        env:
+          TOOLCHAIN: ${{ needs.package_crate.outputs.toolchain }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-crate
+          path: tested
+      - name: Package the tag again and compare with the tested crate
+        run: |
+          # The .crate carries a Cargo.lock that cargo package resolved
+          # against the registry of the moment; with that same lock (and
+          # --locked) the package comes out identical. Cargo.lock is
+          # gitignored, so copying it in leaves the checkout clean.
+          tar xzOf tested/*.crate --wildcards '*/Cargo.lock' > Cargo.lock
+          cargo package --locked --no-verify
+          sha256sum tested/*.crate target/package/*.crate
+          if [ "$(basename tested/*.crate)" != "$(basename target/package/*.crate)" ] ||
+             ! cmp tested/*.crate target/package/*.crate; then
+            echo "::error::the tag does not package to the tested .crate"
+            exit 1
+          fi
+      - name: Already on crates.io?
+        id: published
+        run: |
+          # A rerun after the upload went through (say, publish_release
+          # failed) must not fail here: crates.io refuses a second upload.
+          name=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].name')
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          if curl -sf -A "isospec-release (github.com/${{ github.repository }})" \
+                "https://crates.io/api/v1/crates/$name/versions" |
+             jq -e --arg v "$version" 'any(.versions[]; .num == $v)' > /dev/null; then
+            echo "$name $version is already on crates.io: nothing to upload"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: rust-lang/crates-io-auth-action@v1
+        if: steps.published.outputs.done != 'true'
+        id: auth
+      - name: cargo publish
+        if: steps.published.outputs.done != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        # --no-verify: the crate was built and tested on every platform
+        # already; verifying would only compile the C++ once more.
+        run: |
+          cargo publish --locked --no-verify
+          cmp tested/*.crate target/package/*.crate
+
   publish_release:
-    # PyPI has the wheels: the draft becomes the public release.
-    needs: [upload_pypi]
+    # PyPI has the wheels and crates.io the crate: the draft becomes the
+    # public release.
+    needs: [upload_pypi, upload_crates]
     runs-on: ubuntu-latest
     permissions:
       contents: write

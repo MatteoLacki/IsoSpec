@@ -151,6 +151,18 @@ generator, dominated by its priority queue, likewise.
 - CI (`rust.yml`): debug and release tests on Linux x86-64 and aarch64, macOS,
   Windows; `cargo package` (which builds the packaged crate), `cargo publish
   --dry-run`; fmt, clippy, docs as docs.rs builds them, and the MSRV.
+- Publishing: the Release workflow (`build_wheels.yml`, job `upload_crates`)
+  publishes on a `v*` tag, after PyPI and only once every binding's tests have
+  passed on the built packages. `cargo publish` cannot upload a given file, so
+  the job packages the tag again, with the tested crate's `Cargo.lock`,
+  `--locked` and the same toolchain, and publishes only if the result equals
+  the tested `.crate` byte for byte (`cargo package` is reproducible:
+  checked, identical sha256 across runs and mtimes). Authentication is
+  crates.io trusted publishing (`rust-lang/crates-io-auth-action`, GitHub
+  environment `crates-io`). crates.io ignores semver build metadata, so a
+  crate version can carry only one library version: each library release
+  bumps the crate version, which `.github/scripts/check_crate_version.py`
+  enforces before anything is published.
 
 ## docs.rs
 
