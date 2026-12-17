@@ -248,6 +248,7 @@ jobs:
     # its text. CRAN is then fed by hand from its tarball.
     needs: [build_wheels, build_sdist, package_crate, build_r, test_python_cpp, test_rust, test_r, test_r_cran_flavours]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -300,6 +301,7 @@ jobs:
   upload_pypi:
     needs: [draft_release]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: pypi
     permissions:
       id-token: write
@@ -327,6 +329,7 @@ jobs:
     # repository stores no crates.io secret.
     needs: [upload_pypi, package_crate]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: crates-io
     permissions:
       contents: read
@@ -387,6 +390,7 @@ jobs:
     # public release.
     needs: [upload_pypi, upload_crates]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

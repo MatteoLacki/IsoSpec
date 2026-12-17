@@ -30,6 +30,10 @@ jobs:
     name: R CMD build
     if: ${{ !inputs.from-package }}
     runs-on: ubuntu-latest
+    # A hung step (a Homebrew download stalled for hours on the macOS
+    # runners, 2026-12) must not run to GitHub's 6 h job limit: green runs
+    # take at most ~5 min (wheel builds aside, which have their own limit).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: r-lib/actions/setup-r@v2

@@ -27,6 +27,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
+    # A hung step (a Homebrew download stalled for hours on the macOS
+    # runners, 2026-12) must not run to GitHub's 6 h job limit: green runs
+    # take at most ~5 min (wheel builds aside, which have their own limit).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         if: ${{ !inputs.from-package }}
@@ -52,6 +56,7 @@ jobs:
     # windows-gnu target links, not UCRT64.
     name: cargo test (windows, MinGW)
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         if: ${{ !inputs.from-package }}
@@ -83,6 +88,7 @@ jobs:
     # libstdc++.
     name: cargo test (Alpine, musl)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container: rust:alpine
     steps:
       - run: apk add --no-cache g++ git tar
@@ -104,6 +110,7 @@ jobs:
     # FreeBSD: base clang and libc++ (scalar kernels), in a VM.
     name: cargo test (FreeBSD)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         if: ${{ !inputs.from-package }}
@@ -132,6 +139,7 @@ jobs:
     # the host. Doc tests are not cross-run.
     name: cargo test (cross, x86-64 to aarch64)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
       CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
@@ -163,6 +171,7 @@ jobs:
     name: cargo package
     if: ${{ !inputs.from-package }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -173,6 +182,7 @@ jobs:
   lint:
     name: fmt, clippy, docs, MSRV
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         if: ${{ !inputs.from-package }}

@@ -22,6 +22,10 @@ jobs:
   run_pytest:
     name: Run pytest on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # A hung step (a Homebrew download stalled for hours on the macOS
+    # runners, 2026-12) must not run to GitHub's 6 h job limit: green runs
+    # take at most ~5 min (wheel builds aside, which have their own limit).
+    timeout-minutes: 30
     strategy:
       # One failing cell must not cancel the other ~40 and hide whether the
       # failure is specific to one OS or Python.
@@ -94,6 +98,7 @@ jobs:
     name: Run pytest on the sdist on ${{ matrix.os }}
     if: ${{ inputs.from-package }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -138,6 +143,7 @@ jobs:
   run_cpp_tests:
     name: Run C++ tests on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -185,6 +191,7 @@ jobs:
     # Apple clang too, so every configuration of `make test` uses it.
     name: Run C++ tests with Apple clang + libc++
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -220,6 +227,7 @@ jobs:
     # test file is picked up here without editing this job.
     name: Run C++ tests with MSVC
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
