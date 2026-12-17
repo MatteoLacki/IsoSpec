@@ -514,10 +514,21 @@ class Iso(object):
 
     def _get_parse_conf_fun(self):
         # Can't just use the above function as lambda, as the entire class instance will be in closure
-        offsets = self.offsets
-        def pc(cptr, starting_with = 0):
-            return tuple(tuple(cptr[i+starting_with] for i in o) for o in offsets)
-        return pc
+        return _conf_parser(self.isotopeNumbers)
+
+
+def _conf_parser(isotope_numbers):
+    """A function turning a flat run of isotope counts (at cptr[starting_with:])
+    into a tuple of per-element tuples, for elements with the given numbers of
+    isotopes."""
+    offsets, i = [], 0
+    for n in isotope_numbers:
+        offsets.append(tuple(range(i, i + n)))
+        i += n
+    offsets = tuple(offsets)
+    def pc(cptr, starting_with = 0):
+        return tuple(tuple(cptr[i+starting_with] for i in o) for o in offsets)
+    return pc
 
 
 class IsoDistribution(object):
@@ -537,6 +548,40 @@ class IsoDistribution(object):
         except ImportError as e:
             raise Exception(str(e) + "\nThis requires numpy to be installed.")
         return np.frombuffer(isoFFI.ffi.buffer(self.probs))
+
+    def np_confs(self):
+        """Return the configurations (isotope counts of each peak) as a numpy array.
+
+        The array has one row per peak, in the order of np_masses() and
+        np_probs(), and one column per isotope: shape
+        (len(self), sum(self.isotope_numbers)), dtype numpy.intc. The columns
+        are grouped by element, in the order the elements were given (those of
+        a peptide sequence first, then those of the formula in the order
+        written, then the ones passed as atomCounts/isotopeMasses arrays), and
+        within an element follow its isotopes in IsoSpec's order (that of
+        isotopeMasses). self.isotope_numbers holds the number of isotopes of
+        each element, so the columns of element k are those from
+        sum(self.isotope_numbers[:k]) on:
+
+            per_element = numpy.split(d.np_confs(), numpy.cumsum(d.isotope_numbers)[:-1], axis=1)
+
+        Like np_masses() and np_probs(), this is a view of the distribution's
+        own buffer, not a copy: it keeps that buffer alive for as long as the
+        array exists, and in-place operations on the distribution
+        (sort_by_mass(), sort_by_prob()) reorder its rows, together with those
+        of the masses and probabilities.
+
+        Raises:
+            ValueError: the distribution carries no configurations (it was not
+                built with get_confs=True).
+        """
+        try:
+            import numpy as np
+        except ImportError as e:
+            raise Exception(str(e) + "\nThis requires numpy to be installed.")
+        if getattr(self, 'raw_confs', None) is None:
+            raise ValueError("This distribution carries no configurations: build it with get_confs=True")
+        return np.frombuffer(isoFFI.ffi.buffer(self.raw_confs), dtype=np.intc).reshape(self.size, self.sum_isotope_numbers)
 
     def __iter__(self):
         if hasattr(self, "confs") and self.confs is not None:
@@ -562,7 +607,10 @@ class IsoDistribution(object):
     def __del__(self):
         pass
 
-    def __init__(self, cobject = None, probs = None, masses = None, get_confs = False, iso = None):
+    def __init__(self, cobject = None, probs = None, masses = None, get_confs = False, iso = None, isotope_numbers = None):
+        # With get_confs, the numbers of isotopes of the elements (which say
+        # how a configuration's flat run of ints splits by element) come from
+        # iso, or directly as isotope_numbers where no Iso is at hand (copy()).
         self.mass_sorted = False
         self.prob_sorted = False
         self._total_prob = float('nan')
@@ -615,11 +663,13 @@ class IsoDistribution(object):
             wrap("double", isoFFI.clib.probsFixedEnvelopeWithDeleter, "probs")
 
             if get_confs:
-                # Must also be a subclass of Iso...
-                self.sum_isotope_numbers = sum(iso.isotopeNumbers)
+                if isotope_numbers is None:
+                    isotope_numbers = iso.isotopeNumbers
+                self.isotope_numbers = tuple(isotope_numbers)
+                self.sum_isotope_numbers = sum(self.isotope_numbers)
                 wrap("int", isoFFI.clib.confsFixedEnvelopeWithDeleter, "raw_confs", mult = self.sum_isotope_numbers)
                 self.confs = ConfsPassthrough(lambda idx: self._get_conf(idx), self.size)
-                self.parse_conf = iso._get_parse_conf_fun()
+                self.parse_conf = _conf_parser(self.isotope_numbers)
 
         elif probs is not None or masses is not None:
             if probs is None or masses is None:
@@ -647,7 +697,14 @@ class IsoDistribution(object):
         x = self._get_cobject()
         c = isoFFI.clib.copyFixedEnvelope(x)
         isoFFI.clib.deleteFixedEnvelope(x, True)
-        ret = IsoDistribution(cobject = c)
+        # The C++ copy carries the configurations along; take them over too.
+        isotope_numbers = getattr(self, 'isotope_numbers', None) if getattr(self, 'raw_confs', None) is not None else None
+        try:
+            ret = IsoDistribution(cobject = c, get_confs = isotope_numbers is not None, isotope_numbers = isotope_numbers)
+        except BaseException:
+            if c != isoFFI.ffi.NULL:
+                isoFFI.clib.deleteFixedEnvelope(c, False)
+            raise
         ret._total_prob = self._total_prob
         ret.mass_sorted = self.mass_sorted
         ret.prob_sorted = self.prob_sorted

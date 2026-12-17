@@ -5,6 +5,7 @@ protocol, arithmetic, in-place transforms and the statistics.  Small hand-built
 spectra are used wherever the answer can be written down exactly.
 """
 
+import gc
 import math
 
 import pytest
@@ -102,6 +103,76 @@ def test_get_confs():
         assert mass > 0.0
     # Indexing gives the configuration too.
     assert len(d[0]) == 3
+
+
+def _flat(confs):
+    return [[count for element in conf for count in element] for conf in confs]
+
+
+def test_np_confs():
+    np = pytest.importorskip("numpy")
+    d = IsoSpecPy.IsoTotalProb(0.999, "C25N1O8S1", get_confs=True)
+    confs = d.np_confs()
+    assert d.isotope_numbers == (2, 2, 3, 4)
+    assert confs.shape == (len(d), sum(d.isotope_numbers))
+    assert confs.dtype == np.intc
+    assert confs.tolist() == _flat(d.confs)
+
+    # The documented split by element.
+    per_element = np.split(confs, np.cumsum(d.isotope_numbers)[:-1], axis=1)
+    assert [e.shape[1] for e in per_element] == [2, 2, 3, 4]
+    assert [e.sum(axis=1).tolist() for e in per_element] == [[n] * len(d) for n in (25, 1, 8, 1)]
+
+    # Columns follow the order the elements were written in.
+    reordered = IsoSpecPy.IsoTotalProb(0.999, "S1O8N1C25", get_confs=True)
+    assert reordered.isotope_numbers == (4, 3, 2, 2)
+
+    # A view, not a copy: an in-place sort reorders it, rows staying paired
+    # with their masses.
+    masses = d.np_masses()
+    paired = sorted(zip(masses.tolist(), confs.tolist()))
+    d.sort_by_mass()
+    assert list(zip(masses.tolist(), confs.tolist())) == paired
+    assert confs.tolist() == _flat(d.confs)
+
+    # ...and it outlives the distribution.
+    expected = confs.tolist()
+    del d, masses
+    gc.collect()
+    assert confs.tolist() == expected
+
+
+def test_np_confs_without_confs():
+    pytest.importorskip("numpy")
+    d = IsoSpecPy.IsoTotalProb(0.99, "C6H12O6")
+    with pytest.raises(ValueError):
+        d.np_confs()
+    assert not hasattr(d, "isotope_numbers")
+
+
+def test_np_confs_empty():
+    pytest.importorskip("numpy")
+    d = IsoSpecPy.IsoTotalProb(0.0, "C2", get_confs=True)
+    assert len(d) == 0
+    assert d.np_confs().shape == (0, 2)
+
+
+def test_copy_keeps_confs():
+    d = IsoSpecPy.IsoTotalProb(0.99, "C6H12O6", get_confs=True)
+    expected = list(d.confs)
+    for c in (d.copy(), d.normalized(), d.scaled(2.0)):
+        assert c.isotope_numbers == d.isotope_numbers
+        assert list(c.confs) == expected
+        assert len(c[0]) == 3
+        assert [conf for _, _, conf in c] == expected
+    # The copy owns its configurations: sorting it leaves the original alone.
+    c = d.copy()
+    c.sort_by_mass()
+    assert list(d.confs) == expected
+    assert sorted(c.confs) == sorted(expected)
+    assert [m for m, _, _ in c] == sorted(m for m, _, _ in d)
+    # A copy of a distribution without configurations still has none.
+    assert not hasattr(IsoSpecPy.IsoTotalProb(0.99, "C6H12O6").copy(), "confs")
 
 
 # --------------------------------------------------------------------------
