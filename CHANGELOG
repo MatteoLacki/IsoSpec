@@ -2,7 +2,15 @@ This file lists *major* changes between releases, for a full list see git log.
 
 2.6.2
 ----------------------------------
+New:
+- Python: IsoDistribution.np_confs(), the configurations as a zero-copy NumPy
+  array (one row per peak, one column per isotope), like np_masses() and
+  np_probs(), instead of decoding each one into Python tuples;
+  IsoDistribution.isotope_numbers says how its columns split by element
+
 Fixed:
+- Python: IsoDistribution.copy(), normalized() and scaled() keep the
+  configurations (they were silently dropped)
 - Builds with older libc++ (12, as in the macOS 11.3 SDK that CRAN's macOS
   builders use): fallbacks for std::atomic_ref and std::assume_aligned
   where the standard library lacks them
