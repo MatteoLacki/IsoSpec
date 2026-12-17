@@ -1,6 +1,6 @@
 This file lists *major* changes between releases, for a full list see git log.
 
-2.6.2
+2.6.3
 ----------------------------------
 New:
 - Python: IsoDistribution.np_confs(), the configurations as a zero-copy NumPy
@@ -11,6 +11,10 @@ New:
 Fixed:
 - Python: IsoDistribution.copy(), normalized() and scaled() keep the
   configurations (they were silently dropped)
+
+2.6.2 (R package only: CRAN)
+----------------------------------
+Fixed:
 - Builds with older libc++ (12, as in the macOS 11.3 SDK that CRAN's macOS
   builders use): fallbacks for std::atomic_ref and std::assume_aligned
   where the standard library lacks them

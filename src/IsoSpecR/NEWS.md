@@ -1,3 +1,7 @@
+# IsoSpecR 2.6.3
+
+No changes to the R package: the version follows the IsoSpec library's.
+
 # IsoSpecR 2.6.2
 
 ## Fixed

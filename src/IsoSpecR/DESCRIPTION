@@ -2,8 +2,8 @@ Encoding: UTF-8
 Package: IsoSpecR
 Type: Package
 Title: The IsoSpec Algorithm
-Version: 2.6.2
-Date: 2026-11-18
+Version: 2.6.3
+Date: 2026-12-17
 Authors@R: c(person(given = c("Mateusz", "Krzysztof"),
                       family = "Łącki",
                       role = c("cre", "aut"),
